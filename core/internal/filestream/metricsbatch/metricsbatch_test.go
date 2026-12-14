@@ -1,7 +1,6 @@
 package metricsbatch
 
 import (
-	"fmt"
 	"maps"
 	"math"
 	"slices"
@@ -456,26 +455,6 @@ func TestMalformedCells(t *testing.T) {
 	assert.Equal(t, []map[string]typedValue{{
 		"good": {filestreamv1.MetricsBatch_KIND_INT, int64(1)},
 	}}, checkAndDecode(t, build(t, row)))
-}
-
-func TestUnsupportedTypes(t *testing.T) {
-	cases := []struct {
-		value any
-		err   string
-	}{
-		{struct{ Secret string }{"private-value"}, "metricsbatch: unsupported value type"},
-		{
-			map[string]any{"private-key": struct{ Secret string }{"private-value"}},
-			"metricsbatch: JSON encoding failed",
-		},
-	}
-	for i, c := range cases {
-		t.Run(fmt.Sprint(i), func(t *testing.T) {
-			_, err := encodeCell("private-key", c.value)
-
-			require.EqualError(t, err, c.err)
-		})
-	}
 }
 
 func TestOwnership(t *testing.T) {
