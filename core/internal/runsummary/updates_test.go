@@ -278,3 +278,27 @@ func TestUpdates_Serialize_ExtendedJSON(t *testing.T) {
 	assert.True(t, math.IsInf(updatesMap["-inf"].(float64), -1))
 	assert.True(t, math.IsNaN(updatesMap["nan"].(float64)))
 }
+
+func TestUpdates_Serialize_Nil(t *testing.T) {
+	var updates *runsummary.Updates
+
+	serialized, err := updates.Serialize()
+	require.NoError(t, err)
+	assert.Equal(t, "{}", string(serialized))
+
+	serialized, err = updates.SerializeWithoutHistory()
+	require.NoError(t, err)
+	assert.Equal(t, "{}", string(serialized))
+}
+
+func TestUpdates_Serialize_Empty(t *testing.T) {
+	updates := runsummary.NoUpdates()
+
+	serialized, err := updates.Serialize()
+	require.NoError(t, err)
+	assert.Equal(t, "{}", string(serialized))
+
+	serialized, err = updates.SerializeWithoutHistory()
+	require.NoError(t, err)
+	assert.Equal(t, "{}", string(serialized))
+}
