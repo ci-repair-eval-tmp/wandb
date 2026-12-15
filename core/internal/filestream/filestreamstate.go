@@ -43,7 +43,7 @@ type FileStreamState struct {
 	// that have not been sent. Otherwise, it is the run's full summary.
 	//
 	// It may be nil.
-	RunSummary *runsummary.RunSummary
+	RunSummary *runsummary.Updates
 
 	// IncrementalSummaries is whether summaries in requests contain only
 	// the values that changed, leaving out latest history values.
@@ -287,23 +287,20 @@ func (s *FileStreamState) applySummaryUpdates(
 	logger *observability.CoreLogger,
 ) {
 	if s.RunSummary == nil {
-		s.RunSummary = runsummary.New()
+		s.RunSummary = runsummary.NoUpdates()
 	}
+	s.RunSummary.Merge(updates)
 
+	var summaryJSON []byte
+	var err error
 	if s.IncrementalSummaries {
-		updates.ApplyWithoutHistory(s.RunSummary)
+		// Backend versions that support incremental summaries can auto-derive
+		// summary values from the history.
+		summaryJSON, err = s.RunSummary.SerializeWithoutHistory()
 	} else {
-		updates.Apply(s.RunSummary)
+		summaryJSON, err = s.RunSummary.Serialize()
 	}
 
-	if s.IncrementalSummaries && s.RunSummary.IsEmpty() {
-		// Nothing is left to send.
-		s.RunSummary = nil
-		s.UnsentSummary = ""
-		return
-	}
-
-	summaryJSON, err := s.RunSummary.Serialize()
 	if err != nil {
 		// On error, we don't modify UnsentSummary so that we still upload
 		// a previous successfully-serialized value.
@@ -311,10 +308,21 @@ func (s *FileStreamState) applySummaryUpdates(
 			"filestream",
 			fmt.Errorf("filestream: failed to serialize summary: %v", err),
 		)
-	} else {
-		s.UnsentSummary = string(summaryJSON)
-		s.LastRunSummarySize = len(summaryJSON)
+		return
 	}
+
+	// When incremental summaries are enabled, don't send empty updates.
+	//
+	// For full summaries, in theory this can be used to delete summary keys,
+	// although recent backend versions may or may not do that.
+	if s.IncrementalSummaries && slices.Equal(summaryJSON, []byte("{}")) {
+		s.RunSummary = nil
+		s.UnsentSummary = ""
+		return
+	}
+
+	s.UnsentSummary = string(summaryJSON)
+	s.LastRunSummarySize = len(summaryJSON)
 }
 
 func (s *FileStreamState) popConsoleLines(

@@ -114,6 +114,35 @@ func (u *Updates) ToProto() (*spb.SummaryRecord, error) {
 	return record, errors.Join(errs...)
 }
 
+// Serializes the summary updates into JSON to send to the backend.
+//
+// Removals are ignored because they can't be encoded.
+// Returns "{}" if there are no values.
+func (u *Updates) Serialize() ([]byte, error) {
+	if u == nil {
+		return []byte("{}"), nil
+	}
+
+	return simplejsonext.Marshal(u.update.CloneTree())
+}
+
+// SerializeWithoutHistory is like Serialize, but excludes summary values
+// that are simply a metric's latest history value.
+//
+// Returns "{}" if there are no non-history values.
+func (u *Updates) SerializeWithoutHistory() ([]byte, error) {
+	if u == nil {
+		return []byte("{}"), nil
+	}
+
+	return simplejsonext.Marshal(
+		pathtree.CloneDiff(
+			u.update,
+			u.fromHistory,
+		),
+	)
+}
+
 // Ignore makes this instance neither remove nor update a path.
 //
 // Returns self for a fluent API.
@@ -198,30 +227,13 @@ func (u *Updates) isFromHistory(path pathtree.TreePath) bool {
 
 // Apply modifies the summary with these updates.
 func (u *Updates) Apply(rs *RunSummary) {
-	u.apply(rs, false)
-}
-
-// ApplyWithoutHistory modifies a summary that leaves out latest history
-// values.
-//
-// It is like Apply, except that a path updated to its latest history value
-// is removed from the summary.
-func (u *Updates) ApplyWithoutHistory(rs *RunSummary) {
-	u.apply(rs, true)
-}
-
-func (u *Updates) apply(rs *RunSummary, withoutHistory bool) {
 	if u == nil {
 		return
 	}
 
 	u.update.ForEachLeaf(
 		func(path pathtree.TreePath, value any) bool {
-			if withoutHistory && u.isFromHistory(path) {
-				rs.Remove(path)
-			} else {
-				rs.Set(path, value)
-			}
+			rs.Set(path, value)
 			return true
 		})
 

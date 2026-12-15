@@ -134,28 +134,24 @@ func TestGetOrMakeLeaf_PathIsNotLeaf(t *testing.T) {
 	assert.Equal(t, 2, x)
 }
 
-func TestFlatten(t *testing.T) {
-	tree := pathtree.New[int]()
+func TestCloneDiff(t *testing.T) {
+	include := pathtree.New[int]()
+	exclude := pathtree.New[any]()
 
-	tree.Set(pathtree.PathOf("a", "b"), 1)
-	tree.Set(pathtree.PathOf("a", "c"), 2)
-	tree.Set(pathtree.PathOf("a", "d", "e"), 3)
-	leaves := tree.Flatten()
+	include.Set(pathtree.PathOf("a", "x"), 1)
+	include.Set(pathtree.PathOf("a", "b", "x"), 2)
+	include.Set(pathtree.PathOf("a", "leaf"), 3)
+	include.Set(pathtree.PathOf("a", "subtree", "x"), 4)
 
-	assert.Len(t, leaves, 3)
-	assert.Contains(t, leaves,
-		pathtree.PathItem{
-			Path:  pathtree.PathOf("a", "b"),
-			Value: 1,
-		})
-	assert.Contains(t, leaves,
-		pathtree.PathItem{
-			Path:  pathtree.PathOf("a", "c"),
-			Value: 2,
-		})
-	assert.Contains(t, leaves,
-		pathtree.PathItem{
-			Path:  pathtree.PathOf("a", "d", "e"),
-			Value: 3,
-		})
+	exclude.Set(pathtree.PathOf("a", "leaf"), nil)
+	exclude.Set(pathtree.PathOf("a", "subtree"), nil)
+
+	result := pathtree.CloneDiff(include, exclude)
+
+	assert.Equal(t, map[string]any{
+		"a": map[string]any{
+			"x": 1,
+			"b": map[string]any{"x": 2},
+		},
+	}, result)
 }

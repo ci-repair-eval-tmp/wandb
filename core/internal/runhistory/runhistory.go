@@ -24,7 +24,7 @@ func New() *RunHistory {
 // This serializes to an extension of JSON that supports +-Infinity
 // and NaN numbers.
 func (rh *RunHistory) ToExtendedJSON() ([]byte, error) {
-	return rh.metrics.ToExtendedJSON()
+	return simplejsonext.Marshal(rh.metrics.CloneTree())
 }
 
 // ToRecords returns the history as a slice of records.

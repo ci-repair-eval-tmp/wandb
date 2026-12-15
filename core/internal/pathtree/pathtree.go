@@ -2,8 +2,6 @@ package pathtree
 
 import (
 	"slices"
-
-	"github.com/wandb/simplejsonext"
 )
 
 // TreePath is the list of node labels along the path from the root
@@ -121,7 +119,19 @@ func New[T any]() *PathTree[T] {
 //
 // This always allocates a new map.
 func (pt *PathTree[T]) CloneTree() map[string]any {
-	return toNestedMaps(pt.tree)
+	return toNestedMaps[T, struct{}](pt.tree, nil)
+}
+
+// CloneDiff is like CloneTree, except the output omits any node whose path is
+// a sub-path of a leaf node in `exclude`.
+//
+// So if A/B is a leaf node in `exclude`, then the output does not include nodes
+// A/B and A/B/C from `include`, but does include nodes like A and A/D.
+func CloneDiff[T, E any](
+	include *PathTree[T],
+	exclude *PathTree[E],
+) map[string]any {
+	return toNestedMaps(include.tree, exclude.tree)
 }
 
 // Set changes the value of the leaf node at the given path.
@@ -249,7 +259,7 @@ func (pt *PathTree[T]) ForEachTopLevel(fn func(key string, value any)) {
 		node := pt.tree[key]
 		var value any = node.Leaf
 		if !node.IsLeaf() {
-			value = toNestedMaps(node.Subtree)
+			value = toNestedMaps[T, struct{}](node.Subtree, nil)
 		}
 		fn(key, value)
 	}
@@ -276,37 +286,6 @@ func forEachLeaf[T any](
 	}
 
 	return true
-}
-
-// Flatten returns all the leaves of the tree.
-//
-// The order is nondeterministic.
-func (pt *PathTree[T]) Flatten() []PathItem {
-	return flatten(pt.tree, nil)
-}
-
-// flatten returns the leaves of the tree, prepending a prefix to paths.
-func flatten[T any](tree treeData[T], prefix []string) []PathItem {
-	var leaves []PathItem
-	for key, node := range tree {
-		path := PathWithPrefix(prefix, key)
-
-		switch {
-		case node.IsLeaf():
-			leaves = append(leaves, PathItem{path, node.Leaf})
-		default:
-			leaves = append(leaves, flatten(node.Subtree, path.Labels())...)
-		}
-	}
-	return leaves
-}
-
-// ToExtendedJSON encodes the tree as an extension of JSON that supports NaN
-// and +-Infinity.
-//
-// Values must be JSON-encodable.
-func (pt *PathTree[T]) ToExtendedJSON() ([]byte, error) {
-	return simplejsonext.Marshal(toNestedMaps(pt.tree))
 }
 
 // getSubtree returns the subtree at the path or nil if the path doesn't lead
@@ -353,13 +332,25 @@ func (pt *PathTree[T]) getOrMakeSubtree(path []string) treeData[T] {
 // Returns a deep copy of the given tree.
 //
 // Slice values are copied by reference, which is fine for our use case.
-func toNestedMaps[T any](tree treeData[T]) map[string]any {
-	clone := make(map[string]any)
+//
+// If `exclude` is non-nil, its leaf paths are efficiently pruned from `tree`.
+// For instance, if `exclude` contains the path a/b, then the a/b subtree of
+// `tree` is omitted.
+func toNestedMaps[T, E any](
+	tree treeData[T],
+	exclude treeData[E],
+) map[string]any {
+	clone := make(map[string]any, len(tree))
 	for key, node := range tree {
+		excludeNode, excluded := exclude[key]
+		if excluded && excludeNode.IsLeaf() {
+			continue
+		}
+
 		if node.IsLeaf() {
 			clone[key] = node.Leaf
 		} else {
-			clone[key] = toNestedMaps(node.Subtree)
+			clone[key] = toNestedMaps(node.Subtree, excludeNode.Subtree)
 		}
 	}
 	return clone

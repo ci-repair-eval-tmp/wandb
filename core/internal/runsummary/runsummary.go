@@ -3,6 +3,8 @@ package runsummary
 import (
 	"errors"
 
+	"github.com/wandb/simplejsonext"
+
 	"github.com/wandb/wandb/core/internal/pathtree"
 	"github.com/wandb/wandb/core/internal/runhistory"
 	spb "github.com/wandb/wandb/core/pkg/service_go_proto"
@@ -141,7 +143,7 @@ func (rs *RunSummary) IsEmpty() bool {
 
 // Serializes the object to send to the backend.
 func (rs *RunSummary) Serialize() ([]byte, error) {
-	return rs.toSummaryTree().ToExtendedJSON()
+	return simplejsonext.Marshal(rs.toSummaryTree().CloneTree())
 }
 
 func (rs *RunSummary) getOrMakeSummary(path pathtree.TreePath) *metricSummary {
