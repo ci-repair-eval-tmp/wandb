@@ -365,11 +365,16 @@ class Artifact:
 
     @classmethod
     def _from_id(cls, artifact_id: str, service_api: ServiceApi) -> Artifact | None:
+        cached_artifact = artifact_instance_cache.get(artifact_id)
+        if cached_artifact is not None and cached_artifact._service_api is service_api:
+            return cached_artifact
+        return cls._fetch_by_id(artifact_id, service_api)
+
+    @classmethod
+    def _fetch_by_id(cls, artifact_id: str, service_api: ServiceApi) -> Artifact | None:
+        """Fetch the source version with this client, bypassing the ID cache."""
         from ._generated import ARTIFACT_BY_ID_GQL, ArtifactByID
         from ._validators import FullArtifactPath
-
-        if cached_artifact := artifact_instance_cache.get(artifact_id):
-            return cached_artifact
 
         result = service_api.execute_graphql(
             ARTIFACT_BY_ID_GQL,
