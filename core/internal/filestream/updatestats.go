@@ -16,6 +16,10 @@ type StatsUpdate struct {
 }
 
 func (u *StatsUpdate) Apply(ctx UpdateContext) error {
+	// A typed-only record has nothing to send to the legacy events file.
+	if u.Record.GetSample() != nil && len(u.Record.GetItem()) == 0 {
+		return nil
+	}
 	row := make(map[string]interface{})
 
 	row["_wandb"] = true
