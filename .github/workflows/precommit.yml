@@ -1,0 +1,30 @@
+name: pre-commit
+jobs:
+  pre-commit:
+    runs-on: ubuntu-latest
+    services:
+      pypi_wayback:
+        image: ghcr.io/waleko/pypi-wayback
+        ports:
+        - 8629:8080
+    steps:
+    - uses: actions/checkout@v3
+    - uses: actions/setup-go@v4
+      with:
+        go-version: '1.21'
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: setup env
+      run: './nexus/scripts/code-checks.sh update
+
+        '
+    - uses: pre-commit/action@v3.0.0
+      with:
+        extra_args: --hook-stage pre-push --all-files
+      env:
+        SKIP: go-generate-graphql
+env:
+  PIP_INDEX_URL: http://localhost:8629/2023-10-24
+  UV_INDEX_URL: http://localhost:8629/2023-10-24
+'on': push
