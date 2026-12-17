@@ -121,7 +121,7 @@ func (u *Updates) Serialize() ([]byte, error) {
 		return []byte("{}"), nil
 	}
 
-	return simplejsonext.Marshal(u.update.CloneTree())
+	return simplejsonext.Marshal(pathtree.ToNestedMaps(u.update.Iter()))
 }
 
 // SerializeWithoutHistory is like Serialize, but excludes summary values
@@ -134,9 +134,11 @@ func (u *Updates) SerializeWithoutHistory() ([]byte, error) {
 	}
 
 	return simplejsonext.Marshal(
-		pathtree.CloneDiff(
-			u.update,
-			u.fromHistory,
+		pathtree.ToNestedMaps(
+			pathtree.Exclude(
+				u.update.Iter(),
+				pathtree.KeysOnly(u.fromHistory.Iter()),
+			),
 		),
 	)
 }
