@@ -1,7 +1,7 @@
 package pathtree
 
 import (
-	"slices"
+	"iter"
 )
 
 // TreePath is the list of node labels along the path from the root
@@ -91,47 +91,47 @@ type PathTree[T any] struct {
 type treeData[T any] map[string]treeNode[T]
 
 type treeNode[T any] struct {
-	// Subtree is the subtree at the node.
+	// Children is the subtree at the node.
 	//
-	// If this is nil, then this is a leaf node, even if Leaf is nil.
-	Subtree treeData[T]
+	// If this is nil, then this is a leaf node, even if Value is nil.
+	Children treeData[T]
 
-	// Leaf is the leaf value if this is a leaf node.
-	Leaf T
+	// Value is the node's leaf value, if it's a leaf.
+	Value T
+}
+
+func (t treeData[T]) Children() iter.Seq2[string, IterNode[T]] {
+	return func(yield func(string, IterNode[T]) bool) {
+		for key, node := range t {
+			if !yield(key, node) {
+				return
+			}
+		}
+	}
 }
 
 // IsLeaf reports whether the node is a leaf.
-func (n *treeNode[T]) IsLeaf() bool {
-	return n.Subtree == nil
+func (n treeNode[T]) IsLeaf() bool {
+	return n.Children == nil
 }
 
-// PathItem is the value at a leaf node and the path to that leaf.
-type PathItem struct {
-	Path  TreePath
-	Value any
+func (n treeNode[T]) Leaf() T {
+	return n.Value
+}
+
+func (n treeNode[T]) Subtree() Iter[T] {
+	return n.Children
 }
 
 func New[T any]() *PathTree[T] {
 	return &PathTree[T]{make(treeData[T])}
 }
 
-// CloneTree returns a nested-map representation of the tree.
+// Iter returns an iterator over the tree.
 //
-// This always allocates a new map.
-func (pt *PathTree[T]) CloneTree() map[string]any {
-	return toNestedMaps[T, struct{}](pt.tree, nil)
-}
-
-// CloneDiff is like CloneTree, except the output omits any node whose path is
-// a sub-path of a leaf node in `exclude`.
-//
-// So if A/B is a leaf node in `exclude`, then the output does not include nodes
-// A/B and A/B/C from `include`, but does include nodes like A and A/D.
-func CloneDiff[T, E any](
-	include *PathTree[T],
-	exclude *PathTree[E],
-) map[string]any {
-	return toNestedMaps(include.tree, exclude.tree)
+// The tree must not be modified while the iterator is in use.
+func (pt *PathTree[T]) Iter() Iter[T] {
+	return pt.tree
 }
 
 // Set changes the value of the leaf node at the given path.
@@ -145,7 +145,7 @@ func CloneDiff[T, E any](
 // and the subtree is discarded.
 func (pt *PathTree[T]) Set(path TreePath, value T) {
 	subtree := pt.getOrMakeSubtree(path.Prefix())
-	subtree[path.End()] = treeNode[T]{Leaf: value}
+	subtree[path.End()] = treeNode[T]{Value: value}
 }
 
 // SetSubtree recursively replaces the subtree at the given path.
@@ -207,7 +207,7 @@ func (pt *PathTree[T]) GetLeaf(path TreePath) (T, bool) {
 		return *new(T), false
 	}
 
-	return value.Leaf, true
+	return value.Value, true
 }
 
 // GetOrMakeLeaf returns the leaf value at path, creating one if necessary.
@@ -219,11 +219,11 @@ func (pt *PathTree[T]) GetOrMakeLeaf(
 
 	node, exists := subtree[path.End()]
 	if !exists || !node.IsLeaf() {
-		node = treeNode[T]{Leaf: makeDefault()}
+		node = treeNode[T]{Value: makeDefault()}
 		subtree[path.End()] = node
 	}
 
-	return node.Leaf
+	return node.Value
 }
 
 // HasNode returns whether a node exists at the path.
@@ -237,57 +237,6 @@ func (pt *PathTree[T]) HasNode(path TreePath) bool {
 	return exists
 }
 
-// ForEachLeaf runs a callback on each leaf value in the tree.
-//
-// The order is unspecified and non-deterministic.
-//
-// The callback returns true to continue and false to stop iteration early.
-func (pt *PathTree[T]) ForEachLeaf(fn func(path TreePath, value T) bool) {
-	_ = forEachLeaf(pt.tree, nil, fn)
-}
-
-// ForEachTopLevel visits top-level labels in lexical order. Leaves are
-// passed as-is. Subtrees are copied to nested maps, but the leaf values
-// inside those maps are not cloned.
-func (pt *PathTree[T]) ForEachTopLevel(fn func(key string, value any)) {
-	keys := make([]string, 0, len(pt.tree))
-	for key := range pt.tree {
-		keys = append(keys, key)
-	}
-	slices.Sort(keys)
-	for _, key := range keys {
-		node := pt.tree[key]
-		var value any = node.Leaf
-		if !node.IsLeaf() {
-			value = toNestedMaps[T, struct{}](node.Subtree, nil)
-		}
-		fn(key, value)
-	}
-}
-
-func forEachLeaf[T any](
-	tree treeData[T],
-	prefix []string,
-	fn func(path TreePath, value T) bool,
-) bool {
-	for key, node := range tree {
-		path := PathWithPrefix(prefix, key)
-
-		switch {
-		case node.IsLeaf():
-			if !fn(path, node.Leaf) {
-				return false
-			}
-		default:
-			if !forEachLeaf(node.Subtree, path.Labels(), fn) {
-				return false
-			}
-		}
-	}
-
-	return true
-}
-
 // getSubtree returns the subtree at the path or nil if the path doesn't lead
 // to a non-leaf node.
 func (pt *PathTree[T]) getSubtree(path []string) treeData[T] {
@@ -299,11 +248,11 @@ func (pt *PathTree[T]) getSubtree(path []string) treeData[T] {
 			return nil
 		}
 
-		if node.Subtree == nil {
+		if node.Children == nil {
 			return nil
 		}
 
-		tree = node.Subtree
+		tree = node.Children
 	}
 
 	return tree
@@ -319,39 +268,12 @@ func (pt *PathTree[T]) getOrMakeSubtree(path []string) treeData[T] {
 		node, exists := tree[key]
 
 		if !exists || node.IsLeaf() {
-			node = treeNode[T]{Subtree: make(treeData[T])}
+			node = treeNode[T]{Children: make(treeData[T])}
 			tree[key] = node
 		}
 
-		tree = node.Subtree
+		tree = node.Children
 	}
 
 	return tree
-}
-
-// Returns a deep copy of the given tree.
-//
-// Slice values are copied by reference, which is fine for our use case.
-//
-// If `exclude` is non-nil, its leaf paths are efficiently pruned from `tree`.
-// For instance, if `exclude` contains the path a/b, then the a/b subtree of
-// `tree` is omitted.
-func toNestedMaps[T, E any](
-	tree treeData[T],
-	exclude treeData[E],
-) map[string]any {
-	clone := make(map[string]any, len(tree))
-	for key, node := range tree {
-		excludeNode, excluded := exclude[key]
-		if excluded && excludeNode.IsLeaf() {
-			continue
-		}
-
-		if node.IsLeaf() {
-			clone[key] = node.Leaf
-		} else {
-			clone[key] = toNestedMaps(node.Subtree, excludeNode.Subtree)
-		}
-	}
-	return clone
 }
