@@ -277,7 +277,7 @@ class Image(BatchableMedia):
         )
         if util.is_matplotlib_typename(util.get_full_typename(data)):
             buf = BytesIO()
-            util.ensure_matplotlib_figure(data).savefig(buf, format='png')
+            util.ensure_matplotlib_figure(data).savefig(buf, format="png")
             self._image = pil_image.open(buf, formats=["PNG"])
         elif isinstance(data, pil_image.Image):
             self._image = data
@@ -433,11 +433,11 @@ class Image(BatchableMedia):
 
         if self._boxes:
             json_dict["boxes"] = {
-                k: box.to_json(run_or_artifact) for (k, box) in self._boxes.items()
+                k: box.to_json(run_or_artifact) for k, box in self._boxes.items()
             }
         if self._masks:
             json_dict["masks"] = {
-                k: mask.to_json(run_or_artifact) for (k, mask) in self._masks.items()
+                k: mask.to_json(run_or_artifact) for k, mask in self._masks.items()
             }
         return json_dict
 
